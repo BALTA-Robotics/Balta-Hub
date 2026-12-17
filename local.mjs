@@ -55,7 +55,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
     if (!/^[\w.-]+$/.test(name) || name.startsWith('_')) return res.writeHead(404).end();
     if (name === 'platform.js') {
-      return res.writeHead(200, { ...headers, 'content-type': types.js }).end(`window.BALTA={platform:'${process.env.PLATFORM || 'windows'}',version:7}`);
+      return res.writeHead(200, { ...headers, 'content-type': types.js }).end(`window.BALTA={platform:'${process.env.PLATFORM || 'windows'}',version:8}`);
     }
     try {
       const data = await readFile(new URL(`./app/${name}`, import.meta.url));

@@ -308,15 +308,22 @@ const views = {
       }, typePicker(), picker, submit('Yükle ve notla')), h('p', {}, `${left} deneme hakkın kaldı. En yüksek notun sayılır.`))
         : section('Teslim', h('p', {}, 'Deneme hakkın bitti. En yüksek notun sayılır.')));
     const results = last && section(`Son deneme: ${last.score} / 100`, marks(last.results));
-    const attempts = last && section(own ? 'Yüklediğin kod' : 'Yüklediği kod', codeViewer(last.files),
-      a.submissions.slice(1).map((x) => { const d = h('details', { ontoggle: () => { if (d.open && d.children.length === 1) d.append(codeViewer(x.files)); } }, h('summary', {}, `${when(x.created)}, ${x.score} puan`)); return d; }));
+    // Admin "Kontrol ettim" deyince kod dosyaları silinir; boş liste "silindi" demektir.
+    const shown = (x) => (x.files.length ? codeViewer(x.files) : h('p', {}, 'Kod kontrol edildi ve silindi.'));
+    const review = me.role === 'admin' && a.submissions.some((x) => x.files.length) && button('Kontrol ettim, kodu sil', async () => {
+      if (!confirm('Bu teslimin kod dosyaları kalıcı olarak silinsin mi? Not ve puan dökümü kalır, kod geri getirilemez.')) return;
+      await api(`/assignments/${id}/review`, { method: 'POST', body: { student: a.student?.id ?? me.id } });
+      toast('Kod silindi'); await render();
+    });
+    const attempts = last && section(own ? 'Yüklediğin kod' : 'Yüklediği kod', shown(last), review,
+      a.submissions.slice(1).map((x) => { const d = h('details', { ontoggle: () => { if (d.open && d.children.length === 1) d.append(shown(x)); } }, h('summary', {}, `${when(x.created)}, ${x.score} puan`)); return d; }));
     return [
       h('div', { class: 'head' }, h('h1', {}, a.title), best != null && h('strong', { class: `score num ${tone(best)}` }, `${best} / 100`)),
       h('p', { class: 'meta' }, a.student && h('span', {}, h('a', { href: `#/ogrenci/${a.student.id}` }, a.student.name)), kind(a.type),
         a.due && h('span', { class: own && !last && a.due < Date.now() ? 'overdue' : '' }, `Son gün ${day(a.due)}`), a.due && own && h('span', {}, 'Geç teslim kabul edilir')),
       a.description && h('p', { class: 'lines' }, a.description),
       !own && !last && h('p', {}, 'Henüz teslim yok.'),
-      results, own && last && desktop && aiPanel(a, last), upload,
+      results, own && last?.files.length && desktop && aiPanel(a, last), upload,
       attempts,
       me.role === 'admin' && own && [
         section('Teslim edenler', a.class.length ? rows(a.class.map((x) => row(`#/odev/${id}/${x.id}`, x.name, [isLate({ due: a.due, first: x.first }) && h('span', { class: 'overdue' }, 'Geç'), h('span', {}, `${x.attempts} deneme`)], x.best))) : h('p', {}, 'Henüz teslim eden yok.')),

@@ -161,3 +161,22 @@ test('yenilikler: admin teslimi ve notu görür, öğrenci başkasının notunu 
   assert.ok(!JSON.stringify(student).includes('score'));
   assert.equal((await client(e)('/activity?since=0')).status, 401);
 });
+
+test('kontrol edilen teslimin kodu silinir, not kalır, depolama geri gelir; öğrenci silemez', async () => {
+  const e = env();
+  const admin = client(e), ali = client(e);
+  await register(admin, 'hoca', 'patron');
+  const { data: me } = await register(ali, 'ali', 'takim');
+  const { data: { id } } = await admin('/assignments', 'POST', assignment);
+  const used = async () => (await admin('/usage')).data.find((u) => u.mb).used;
+  const before = await used();
+  await ali(`/assignments/${id}/submit`, 'POST', { type: 'java', files: answer });
+  assert.ok(await used() > before);
+  assert.equal((await ali(`/assignments/${id}/review`, 'POST', { student: me.id })).status, 403);
+  assert.ok((await admin(`/assignments/${id}/review`, 'POST', { student: me.id })).data.freed > 0);
+  assert.equal(await used(), before);
+  const [s] = (await ali(`/assignments/${id}`)).data.submissions;
+  assert.deepEqual([s.files.length, s.score, s.results.length], [0, 100, 2]);
+  assert.equal((await admin(`/assignments/${id}/review`, 'POST', { student: me.id })).data.freed, 0);
+  assert.equal(await used(), before);
+});

@@ -249,6 +249,16 @@ route('POST', '/api/assignments/:id/submit', async (ctx, id) => {
   return { score, results };
 });
 
+// Admin teslimi inceledikten sonra kod dosyaları silinir; not, puan dökümü ve portfolyo kalır. Geri alınamaz.
+route('POST', '/api/assignments/:id/review', async (ctx, id) => {
+  needAdmin(ctx);
+  const student = Number.isInteger(ctx.body.student) ? ctx.body.student : fail(400, 'Öğrenci seçilmedi.');
+  const s = await ctx.db.get('SELECT COALESCE(SUM(bytes), 0) AS n FROM submissions WHERE assignment_id = ? AND user_id = ?', id, student);
+  await ctx.db.run(`UPDATE submissions SET files = '[]', bytes = 0 WHERE assignment_id = ? AND user_id = ? AND bytes > 0`, id, student);
+  await releaseStorage(ctx.db, s.n);
+  return { freed: s.n };
+});
+
 route('DELETE', '/api/assignments/:id', async (ctx, id) => {
   needAdmin(ctx);
   const a = await ctx.db.get('SELECT bytes FROM assignments WHERE id = ?', id) ?? fail(404, 'Ödev bulunamadı.');
