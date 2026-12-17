@@ -34,3 +34,21 @@ export function suggestChecks(files) {
     { kind: 'similarity', label: 'Çözüme yakınlık', value: '', points: similarPoints },
   ];
 }
+
+// Yönerge puanlarını, ek maddelerden geriye kalan toplama oranlarını koruyarak dağıtır.
+// Her maddeye en az 1 puan düşer; yer kalmadıysa null döner.
+export function share(weights, total) {
+  if (!weights.length) return [];
+  const spare = total - weights.length;
+  if (spare < 0) return null;
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const exact = weights.map((w) => (spare * w) / sum);
+  // Oranlar tam bölünüyorsa 1 puanlık taban sonucu kaydırmasın.
+  const whole = weights.map((w) => (total * w) / sum);
+  if (whole.every((x) => Number.isInteger(x) && x >= 1)) return whole;
+  const out = exact.map(Math.floor);
+  let left = spare - out.reduce((a, b) => a + b, 0);
+  const order = exact.map((x, i) => [x - out[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (const [, i] of order) if (left-- > 0) out[i]++;
+  return out.map((x) => x + 1);
+}

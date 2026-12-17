@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { suggestChecks } from '../app/suggest.js';
+import { suggestChecks, share } from '../app/suggest.js';
 import { grade, sketchFiles, validateChecks } from '../src/grade.js';
 
 const samples = {
@@ -21,4 +21,21 @@ test('yorum ve yazı içindekiler sayılmaz, eksik kod puan kaybettirir', () => 
   assert.deepEqual(suggestChecks(samples.sade).map((c) => c.kind), ['file', 'similarity']);
   const checks = suggestChecks(samples.döngü);
   assert.ok(grade(checks, sketchFiles(samples.döngü), [{ name: 'Main.java', content: 'class Main {}' }]).score < 40);
+});
+
+test('yönerge, ek maddelerden kalan puanı oranını koruyarak paylaşır', () => {
+  assert.deepEqual(share([60, 10, 30], 100), [60, 10, 30]);
+  assert.deepEqual(share([60, 10, 30], 70), [42, 7, 21]);
+  assert.deepEqual(share([1, 1, 1], 100), [34, 33, 33]);
+  assert.deepEqual(share([90, 5, 5], 3), [1, 1, 1]);
+  assert.equal(share([90, 5, 5], 2), null);
+  assert.deepEqual(share([], 100), []);
+});
+
+test('ek madde eklenince liste yine 100 eder ve cevap 100 alır', () => {
+  const files = samples.döngü, base = suggestChecks(files);
+  const points = share(base.map((c) => c.points), 75);
+  const checks = [...base.map((c, i) => ({ ...c, points: points[i] })), { kind: 'contains', label: 'printf kullan', value: 'printf', points: 25 }];
+  assert.equal(validateChecks(checks), null);
+  assert.equal(grade(checks, sketchFiles(files), files).score, 100);
 });
