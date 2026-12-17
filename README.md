@@ -26,6 +26,8 @@ Takım varsayılan olarak Cloudflare'dedir. Her zaman açık duran, 64 bit, syst
 3. Uygulamada **Öğrenciler > Sunucu ayarı**: eşleştirme kodunu ve Cloudflare'deki admin kodunu gir. Veriler kopyalanır ve takım sunucuya geçer.
 4. Güncellemek için: `cd Balta-Hub && git pull && sudo bash server/kur.sh`
 
+Ayrıntılı adım adım rehber: [SUNUCU.md](SUNUCU.md)
+
 Bilmen gerekenler:
 
 - Sunucu kapalıyken ya da internetsizken **kimse giriş yapamaz**. Bilgisayarın uykuya geçmesini kapat.
