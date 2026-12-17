@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS submissions (
   score INTEGER NOT NULL, results TEXT NOT NULL, files TEXT NOT NULL, bytes INTEGER NOT NULL, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS submissions_assignment ON submissions (assignment_id, user_id);
 CREATE INDEX IF NOT EXISTS submissions_user ON submissions (user_id, created);
+CREATE INDEX IF NOT EXISTS submissions_created ON submissions (created);
 CREATE TABLE IF NOT EXISTS projects (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, type TEXT NOT NULL,
   owner_id INTEGER NOT NULL, created INTEGER NOT NULL);
@@ -21,6 +22,7 @@ CREATE TABLE IF NOT EXISTS versions (
   message TEXT NOT NULL, files TEXT NOT NULL, bytes INTEGER NOT NULL, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS versions_project ON versions (project_id);
 CREATE INDEX IF NOT EXISTS versions_user ON versions (user_id, created);
+CREATE INDEX IF NOT EXISTS versions_created ON versions (created);
 CREATE TABLE IF NOT EXISTS usage (
   day TEXT PRIMARY KEY, requests INTEGER NOT NULL, reads INTEGER NOT NULL, writes INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL);

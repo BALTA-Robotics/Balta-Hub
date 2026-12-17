@@ -140,3 +140,24 @@ test('sınırlar aşılamaz: büyük dosya, depolama, günlük istek, yabancı k
   const row = (await e.DB.prepare('SELECT requests FROM usage').bind().all()).results[0];
   assert.equal(row.requests, LIMITS.requestsPerDay);
 });
+
+test('yenilikler: admin teslimi ve notu görür, öğrenci başkasının notunu göremez, imleç yalnız yenileri getirir', async () => {
+  const e = env();
+  const admin = client(e), ali = client(e), can = client(e);
+  await register(admin, 'hoca', 'patron');
+  await register(ali, 'ali', 'takim');
+  await register(can, 'can', 'takim');
+  const { data: { id } } = await admin('/assignments', 'POST', assignment);
+  await ali(`/assignments/${id}/submit`, 'POST', { type: 'java', files: answer });
+
+  const first = (await admin('/activity?since=0')).data;
+  const sub = first.items.find((x) => x.type === 'submission');
+  assert.deepEqual([sub.who, sub.title, sub.score, sub.late], ['ali', 'Döngü', 100, false]);
+  assert.equal(first.items.filter((x) => x.type === 'member').length, 2);
+  assert.equal((await admin(`/activity?since=${first.cursor}`)).data.items.length, 0);
+
+  const student = (await can('/activity?since=0')).data.items;
+  assert.deepEqual(student.map((x) => x.type), ['assignment']);
+  assert.ok(!JSON.stringify(student).includes('score'));
+  assert.equal((await client(e)('/activity?since=0')).status, 401);
+});

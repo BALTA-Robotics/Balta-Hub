@@ -13,15 +13,16 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Balta Hub")]
 [assembly: AssemblyProduct("Balta Hub")]
 [assembly: AssemblyCompany("Balta Robotics 10213")]
-[assembly: AssemblyVersion("6.0.0.0")]
+[assembly: AssemblyVersion("7.0.0.0")]
 
 static class Program
 {
-    public const int Version = 6;
+    public const int Version = 7;
     public static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BaltaHub");
 
     public static byte[] Resource(string name)
@@ -36,13 +37,22 @@ static class Program
         }
     }
 
+    // --arka: Windows açılışında pencere göstermeden, saat yanındaki simgede başlar.
+    public const string Background = "--arka";
+    const string Lock = "BaltaHub10213";
+    public static bool StartHidden;
+    public static EventWaitHandle ShowRequest;
+
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
+        StartHidden = Array.IndexOf(args, Background) >= 0;
         bool first;
-        using (var mutex = new Mutex(true, "BaltaHub10213", out first))
+        using (var mutex = new Mutex(true, Lock, out first))
         {
-            if (!first) { MessageBox.Show("Balta Hub zaten açık.", "Balta Hub"); return; }
+            ShowRequest = new EventWaitHandle(false, EventResetMode.AutoReset, Lock + ".show");
+            // İkinci kez açılırsa yeni pencere yok: çalışan uygulama öne gelir.
+            if (!first) { if (!StartHidden) ShowRequest.Set(); return; }
             AppDomain.CurrentDomain.AssemblyResolve += (o, e) =>
             {
                 byte[] dll = Resource("lib/" + new AssemblyName(e.Name).Name + ".dll");
@@ -54,7 +64,7 @@ static class Program
             Start();
         }
         // Güncellendiyse, kilit bırakıldıktan sonra yeni sürüm açılır.
-        if (Updater.Restart) Process.Start(Application.ExecutablePath);
+        if (Updater.Restart) Process.Start(Application.ExecutablePath, Updater.RestartHidden ? Background : "");
     }
 
     // Ayrı metot: WebView2 sınıfları ancak AssemblyResolve hazır olduktan sonra yüklenebilir.
@@ -78,6 +88,10 @@ class MainForm : Form
         { ".html", "text/html; charset=utf-8" }, { ".js", "text/javascript; charset=utf-8" }, { ".css", "text/css; charset=utf-8" },
         { ".svg", "image/svg+xml" }, { ".png", "image/png" }, { ".woff2", "font/woff2" }, { ".txt", "text/plain; charset=utf-8" } };
     readonly WebView2 view = new WebView2();
+    readonly NotifyIcon tray = new NotifyIcon();
+    readonly System.Windows.Forms.Timer daily = new System.Windows.Forms.Timer { Interval = 6 * 60 * 60 * 1000 };
+    public bool Exiting;
+    bool hidden = Program.StartHidden, loaded;
 
     public MainForm()
     {
@@ -90,7 +104,52 @@ class MainForm : Form
         view.Dock = DockStyle.Fill;
         view.DefaultBackgroundColor = BackColor;
         Controls.Add(view);
-        Load += OnLoad;
+        tray.Icon = Icon;
+        tray.Text = "Balta Hub";
+        tray.ContextMenu = new ContextMenu(new[] {
+            new MenuItem("Aç", (o, a) => Reveal()),
+            new MenuItem("Çıkış", (o, a) => { Exiting = true; Close(); }) });
+        tray.MouseClick += (o, a) => { if (a.Button == MouseButtons.Left) Reveal(); };
+        tray.BalloonTipClicked += (o, a) => { Reveal(); if (view.CoreWebView2 != null) view.CoreWebView2.ExecuteScriptAsync("location.hash='#/yenilikler'"); };
+        tray.Visible = hidden || Autostart.Enabled;
+        // Sürekli açık kalan uygulama da güncellensin.
+        daily.Tick += (o, a) => { if (!Visible) Updater.Start(this, Origin); };
+        daily.Start();
+        ThreadPool.RegisterWaitForSingleObject(Program.ShowRequest, (s, t) => { if (IsHandleCreated) BeginInvoke((Action)Reveal); }, null, -1, false);
+    }
+
+    // Gizli başlarken pencere hiç gösterilmez ama sayfa yine yüklenir.
+    protected override void SetVisibleCore(bool value)
+    {
+        if (hidden && !IsHandleCreated)
+        {
+            CreateHandle();
+            BeginInvoke((Action)Init);
+            value = false;
+        }
+        base.SetVisibleCore(value);
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        Init();
+    }
+
+    void Reveal()
+    {
+        hidden = false;
+        Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+    }
+
+    // Açılışta başlatma açıksa çarpı uygulamayı kapatmaz, saat yanına indirir. Windows kapanırken engellenmez.
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (e.CloseReason == CloseReason.UserClosing && !Exiting && Autostart.Enabled) { e.Cancel = true; Hide(); return; }
+        tray.Visible = false;
+        base.OnFormClosing(e);
     }
 
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
@@ -106,8 +165,10 @@ class MainForm : Form
         DwmSetWindowAttribute(Handle, 36, ref text, 4);
     }
 
-    async void OnLoad(object sender, EventArgs e)
+    async void Init()
     {
+        if (loaded) return;
+        loaded = true;
         try
         {
             var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Home, "data"));
@@ -164,6 +225,25 @@ class MainForm : Form
             string text = json.Serialize(new Dictionary<string, object> { { "id", id }, { "type", type }, { "data", data } });
             try { BeginInvoke((Action)(() => view.CoreWebView2.PostWebMessageAsJson(text))); } catch (InvalidOperationException) { /* pencere kapandı */ }
         };
+        // Simge ve kayıt işleri arayüz iş parçacığında kalır.
+        if (op == "notify" || op == "autostart")
+        {
+            try
+            {
+                if (op == "notify")
+                {
+                    if (tray.Visible && arg.Length > 0 && !(Visible && ContainsFocus)) tray.ShowBalloonTip(10000, "Balta Hub", arg.Length > 200 ? arg.Substring(0, 200) : arg, ToolTipIcon.None);
+                    send("done", "");
+                }
+                else
+                {
+                    if (arg.Length > 0) { Autostart.Enabled = arg == "1"; tray.Visible = arg == "1"; }
+                    send("done", Autostart.Enabled ? "1" : "0");
+                }
+            }
+            catch (Exception ex) { send("error", ex.Message); }
+            return;
+        }
         ThreadPool.QueueUserWorkItem(_ =>
         {
             try { send("done", Ai.Run(op, arg, line => send("data", line))); }
@@ -172,10 +252,30 @@ class MainForm : Form
     }
 }
 
+// Windows açılışında başlatma: yalnızca bu kullanıcının "Run" kaydındaki kendi satırımız yazılır veya silinir.
+static class Autostart
+{
+    const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string Name = "BaltaHub";
+
+    public static bool Enabled
+    {
+        get { using (var k = Registry.CurrentUser.OpenSubKey(Key)) return k != null && k.GetValue(Name) != null; }
+        set
+        {
+            using (var k = Registry.CurrentUser.CreateSubKey(Key))
+            {
+                if (value) k.SetValue(Name, "\"" + Application.ExecutablePath + "\" " + Program.Background);
+                else k.DeleteValue(Name, false);
+            }
+        }
+    }
+}
+
 // Yeni sürüm varsa indirip .exe'nin yerine koyar. Yalnızca kendi adresimizden, https ile indirilir.
 static class Updater
 {
-    public static bool Restart;
+    public static bool Restart, RestartHidden;
 
     public static void Start(Form window, string origin)
     {
@@ -197,7 +297,13 @@ static class Updater
                 try { File.Move(exe + ".new", exe); }
                 catch { File.Move(exe + ".old", exe); throw; }
                 // Yeni açıldıysa hemen yeniden başlar; kullanıcı çalışıyorsa sonraki açılışta yenisi gelir.
-                if (opened.Elapsed.TotalSeconds < 20) window.BeginInvoke((Action)(() => { Restart = true; window.Close(); }));
+                window.BeginInvoke((Action)(() =>
+                {
+                    if (window.Visible && opened.Elapsed.TotalSeconds >= 20) return;
+                    Restart = true; RestartHidden = !window.Visible;
+                    ((MainForm)window).Exiting = true;
+                    window.Close();
+                }));
             }
             catch (Exception) { /* güncellenemedi: ekrandaki "Yeni sürümü indir" düğmesi kalır */ }
         });

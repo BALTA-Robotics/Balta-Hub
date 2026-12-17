@@ -489,7 +489,23 @@ const views = {
     ];
   },
 
+  async yenilikler() {
+    const { items, cursor } = await api(`/activity?since=${Date.now() - 14 * DAY}`);
+    const before = stored('seen', 0);
+    store('seen', Math.max(cursor, before)); store('told', Math.max(cursor, stored('told', 0)));
+    unread = 0;
+    const line = (x) => {
+      const fresh = x.at > before && h('span', { class: 'pill new' }, 'Yeni');
+      if (x.type === 'submission') return row(`#/odev/${x.id}/${x.student}`, `${x.who}: ${x.title}`, [fresh, x.late && h('span', { class: 'overdue' }, 'Geç'), h('span', {}, when(x.at))], x.score);
+      if (x.type === 'version') return row(`#/proje/${x.id}`, `${x.title}: ${x.message}`, [fresh, h('span', {}, x.who), h('span', {}, when(x.at))]);
+      if (x.type === 'member') return row(`#/ogrenci/${x.id}`, `${x.who} kayıt oldu`, [fresh, h('span', {}, when(x.at))]);
+      return row(`#/odev/${x.id}`, `Yeni ödev: ${x.title}`, [fresh, h('span', {}, when(x.at))]);
+    };
+    return [h('h1', {}, 'Yenilikler'), h('p', {}, 'Son 14 günde olanlar.'), items.length ? rows(items.map(line)) : h('p', {}, 'Henüz bir şey olmadı.')];
+  },
+
   async hesap() {
+    const auto = desktop && window.chrome?.webview ? (await bridge('autostart')) === '1' : null;
     return [
       h('h1', {}, me.name),
       h('p', {}, `Kullanıcı adın: ${me.username}`),
@@ -499,6 +515,10 @@ const views = {
         f.reset(); toast('Şifre değişti');
       }, field('Şu anki şifre', 'old', { type: 'password', required: true, autocomplete: 'current-password' }),
       field('Yeni şifre', 'next', { type: 'password', required: true, minlength: 8, autocomplete: 'new-password', hint: 'En az 8 karakter. Diğer cihazlardaki oturumların kapanır.' }), submit('Şifreyi değiştir'))),
+      auto !== null && section('Açılışta başlat', h('p', {}, 'Uygulama Windows açılınca saatin yanında sessizce bekler ve yeni bir şey olunca bildirim gösterir. Pencereyi kapatınca da orada kalır; tamamen kapatmak için simgesine sağ tıkla, Çıkış de.'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: auto, onchange: async (e) => {
+          try { await bridge('autostart', e.target.checked ? '1' : '0'); toast(e.target.checked ? 'Açılışta başlayacak' : 'Açılışta başlamayacak'); } catch (err) { e.target.checked = !e.target.checked; showError(err); }
+        } }), 'Windows açılınca başlat')),
       h('button', { type: 'button', class: 'btn', onclick: logout }, 'Çıkış yap'),
     ];
   },
@@ -514,6 +534,37 @@ function portfolioView(p, href) {
   ];
 }
 
+// ---------- Yenilikleri yoklama ----------
+const DAY = 864e5;
+let unread = 0;
+const stored = (key, fallback) => { try { return Number(localStorage.getItem(`${key}:${me.id}`)) || fallback; } catch { return fallback; } };
+const store = (key, value) => { try { localStorage.setItem(`${key}:${me.id}`, value); } catch { /* önemli değil */ } };
+const notify = (text) => { if (desktop && window.chrome?.webview) bridge('notify', text).catch(() => {}); };
+const WORDS = { submission: 'yeni teslim', assignment: 'yeni ödev', version: 'yeni proje sürümü', member: 'yeni üye' };
+
+async function check() {
+  if (!me) return;
+  try {
+    const { items, cursor } = await api(`/activity?since=${stored('seen', Date.now() - 7 * DAY)}`);
+    if (!me) return;
+    const told = stored('told', 0), news = items.filter((x) => x.at > told);
+    store('told', Math.max(cursor, told));
+    unread = items.length;
+    badge();
+    if (news.length) notify(Object.entries(WORDS).map(([type, word]) => [news.filter((x) => x.type === type).length, word])
+      .filter(([n]) => n).map(([n, word]) => `${n} ${word}`).join(', '));
+  } catch {
+    // Oturum süresi dolduysa api() giriş ekranına döner; arka planda fark edilsin.
+    if (!me) notify('Oturumun bitti. Bildirim alabilmek için tekrar giriş yap.');
+  }
+}
+function badge() {
+  const link = document.querySelector('a[href="#/yenilikler"]');
+  if (link) link.textContent = unread ? `Yenilikler (${unread})` : 'Yenilikler';
+}
+// Sürekli yoklayan yalnızca admindir: öğrenciler hepsi birden yoklasa günlük istek sınırı dolardı.
+setInterval(() => { if (me?.role === 'admin') check(); }, 15 * 60_000);
+
 // ---------- Kabuk ----------
 function gate() {
   let register = false;
@@ -526,6 +577,7 @@ function gate() {
       if (register) { body.name = f.elements.name.value; body.code = f.elements.code.value.trim(); }
       me = await api(register ? '/register' : '/login', { method: 'POST', body });
       await render();
+      check();
     },
     register && field('Ad soyad', 'name', { required: true, maxlength: 60, autocomplete: 'name' }),
     field('Kullanıcı adı', 'username', { required: true, maxlength: 30, autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', hint: register && 'Türkçe karakter ve boşluk kullanma.' }),
@@ -543,7 +595,7 @@ function shell(page) {
   const link = (to, label, also = []) => h('a', { href: `#/${to}`, 'aria-current': [to, ...also].includes(page) ? 'page' : null }, label);
   return h('header', { class: 'top' },
     h('a', { class: 'logo', href: '#/odevler', 'aria-label': 'Balta Hub' }, h('img', { src: 'mark.svg', alt: '' }), h('img', { src: 'wordmark.png', alt: 'Balta' })),
-    h('nav', { 'aria-label': 'Ana menü' }, link('odevler', 'Ödevler', ['odev', 'yeni-odev']), link('projects', 'Projects', ['proje']), link('portfolyo', 'Portfolyom'),
+    h('nav', { 'aria-label': 'Ana menü' }, link('odevler', 'Ödevler', ['odev', 'yeni-odev']), link('yenilikler', unread ? `Yenilikler (${unread})` : 'Yenilikler'), link('projects', 'Projects', ['proje']), link('portfolyo', 'Portfolyom'),
       me.role === 'admin' && link('ogrenciler', 'Öğrenciler', ['ogrenci']), desktop && link('ai', 'AI')),
     outdated && h('a', { class: 'update', href: `${location.origin}/`, target: '_blank', rel: 'noopener' }, 'Yeni sürümü indir'),
     h('a', { class: 'who', href: '#/hesap', 'aria-current': page === 'hesap' ? 'page' : null }, me.name));
@@ -567,9 +619,18 @@ addEventListener('hashchange', async () => { await render(); scrollTo(0, 0); });
 // Dosya yanlış yere bırakılırsa tarayıcı sayfadan çıkmasın.
 for (const type of ['dragover', 'drop']) addEventListener(type, (e) => e.preventDefault());
 
-try {
-  let version;
-  ({ user: me, limits, version } = await api('/me'));
-  outdated = version > (window.BALTA?.version ?? version);
-  render();
-} catch (err) { gate(); showError(err, document.querySelector('.enter')); }
+// Bilgisayar yeni açıldığında ağ henüz hazır olmayabilir: ilk bağlantı olmazsa dakikada bir yeniden denenir.
+async function start() {
+  try {
+    let version;
+    ({ user: me, limits, version } = await api('/me'));
+    outdated = version > (window.BALTA?.version ?? version);
+    await render();
+    check();
+  } catch (err) {
+    if (!document.querySelector('.gate')) gate();
+    showError(err, document.querySelector('.enter'));
+    setTimeout(() => { if (!me) start(); }, 60_000);
+  }
+}
+start();

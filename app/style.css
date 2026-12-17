@@ -183,3 +183,6 @@ details summary { cursor: pointer; padding: 6px 0; color: var(--muted); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .rule input[readonly] { opacity: .65; }
+.pill.new { background: var(--gold); color: var(--on-gold); }
+label.check { display: flex; gap: 8px; align-items: center; }
+label.check input { width: auto; }

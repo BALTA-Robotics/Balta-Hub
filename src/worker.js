@@ -346,6 +346,32 @@ route('GET', '/api/students', async (ctx) => {
   };
 });
 
+// "Ne olup bitti": verilen andan sonraki olaylar. Kod ve sonuç sütunları okunmaz.
+// Öğrenci yalnızca yeni ödevleri ve proje sürümlerini görür, başkasının notunu asla.
+route('GET', '/api/activity', async (ctx) => {
+  const user = needUser(ctx);
+  const since = Math.max(0, Number(ctx.url.searchParams.get('since')) || 0);
+  const versions = await ctx.db.all(
+    `SELECT v.created AS at, u.name AS who, p.name AS title, v.message, p.id FROM versions v
+     JOIN users u ON u.id = v.user_id JOIN projects p ON p.id = v.project_id
+     WHERE v.created > ? AND v.user_id != ? ORDER BY v.created DESC LIMIT 50`, since, user.id);
+  const items = versions.map((v) => ({ ...v, type: 'version' }));
+  if (user.role === 'admin') {
+    const submissions = await ctx.db.all(
+      `SELECT s.created AS at, u.name AS who, a.title, s.score, a.id, s.user_id AS student, a.due FROM submissions s
+       JOIN users u ON u.id = s.user_id JOIN assignments a ON a.id = s.assignment_id
+       WHERE s.created > ? AND s.user_id != ? ORDER BY s.created DESC LIMIT 50`, since, user.id);
+    const members = await ctx.db.all(`SELECT created AS at, name AS who, id FROM users WHERE created > ? AND role = 'student'`, since);
+    items.push(...submissions.map(({ due, ...s }) => ({ ...s, type: 'submission', late: !!due && s.at > due })),
+      ...members.map((m) => ({ ...m, type: 'member' })));
+  } else {
+    const assignments = await ctx.db.all('SELECT created AS at, title, id FROM assignments WHERE created > ?', since);
+    items.push(...assignments.map((a) => ({ ...a, type: 'assignment' })));
+  }
+  items.sort((a, b) => b.at - a.at);
+  return { items: items.slice(0, 60), cursor: items[0]?.at ?? since };
+});
+
 route('GET', '/api/usage', async (ctx) => {
   needAdmin(ctx);
   const day = await ctx.db.get('SELECT requests, reads, writes FROM usage WHERE day = ?', today());
