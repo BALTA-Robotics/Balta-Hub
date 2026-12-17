@@ -1,0 +1,13 @@
+local.db
+.wrangler/
+node_modules/
+.dev.vars
+windows/lib/
+android/build/
+android/*.keystore
+android/*.pass
+public/BaltaHub.exe
+public/BaltaHub.apk
+android/res/drawable/mark.png
+.claude/
+skills-lock.json

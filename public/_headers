@@ -1,0 +1,6 @@
+/*
+  Content-Security-Policy: default-src 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+/BaltaHub.apk
+  Content-Type: application/vnd.android.package-archive

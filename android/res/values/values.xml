@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="black">#0e0e10</color>
+  <color name="gold">#cb8e00</color>
+  <style name="Balta" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/black</item>
+    <item name="android:statusBarColor">#17171a</item>
+    <item name="android:navigationBarColor">@color/black</item>
+    <item name="android:colorAccent">@color/gold</item>
+  </style>
+</resources>

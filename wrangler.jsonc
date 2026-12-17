@@ -1,0 +1,10 @@
+{
+  "name": "balta-hub",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" },
+  // Ücretli plana geçme: ücretsiz planda fatura çıkmaz.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "balta-hub", "database_id": "e4a7f7f9-be92-403c-b8ec-56a961a5daf8" }
+  ]
+}
