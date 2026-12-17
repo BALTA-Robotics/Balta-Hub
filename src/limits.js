@@ -1,6 +1,6 @@
 // Sitenin kendi sınırları. Cloudflare'in ücretsiz sınırlarının bilerek çok altında.
 // Uygulamaların en yeni sürümü; eskisini açanlara güncelleme uyarısı çıkar.
-export const APP_VERSION = 4;
+export const APP_VERSION = 5;
 
 export const LIMITS = {
   requestsPerDay: 10_000,        // Cloudflare: 100.000

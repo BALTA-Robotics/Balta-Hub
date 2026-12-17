@@ -52,3 +52,14 @@ export function share(weights, total) {
   for (const [, i] of order) if (left-- > 0) out[i]++;
   return out.map((x) => x + 1);
 }
+
+// Takımın her ödevde geçerli sabit yönergesi. Cevabın kendisi bir kuralı çiğniyorsa o kural o ödeve konmaz.
+const FIXED = [
+  [/\bThread\s*\.\s*sleep\b/, 'Thread.sleep kullanma (robot döngüsünü durdurur)', 'Thread.sleep'],
+  [/\bwhile\s*\(\s*true\s*\)/, 'while (true) ile sonsuz döngü kurma', 'while (true)'],
+  [/\bSystem\s*\.\s*exit\b/, 'System.exit ile programı kapatma', 'System.exit'],
+];
+export function fixedRules(files) {
+  const code = files.map((f) => f.content.replace(COMMENTS_AND_STRINGS, ' ')).join('\n');
+  return FIXED.filter(([pattern]) => !pattern.test(code)).map(([, label, value]) => ({ kind: 'notContains', label, value, points: 5 }));
+}

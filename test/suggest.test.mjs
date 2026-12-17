@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { suggestChecks, share } from '../app/suggest.js';
+import { suggestChecks, share, fixedRules } from '../app/suggest.js';
 import { grade, sketchFiles, validateChecks } from '../src/grade.js';
 
 const samples = {
@@ -38,4 +38,16 @@ test('ek madde eklenince liste yine 100 eder ve cevap 100 alır', () => {
   const checks = [...base.map((c, i) => ({ ...c, points: points[i] })), { kind: 'contains', label: 'printf kullan', value: 'printf', points: 25 }];
   assert.equal(validateChecks(checks), null);
   assert.equal(grade(checks, sketchFiles(files), files).score, 100);
+});
+
+test('sabit yönerge: çiğneyen kod puan kaybeder, cevapta geçen kural konmaz', () => {
+  const files = samples.döngü, fixed = fixedRules(files), base = suggestChecks(files);
+  assert.equal(fixed.length, 3);
+  const points = share(base.map((c) => c.points), 85);
+  const checks = [...base.map((c, i) => ({ ...c, points: points[i] })), ...fixed];
+  assert.equal(validateChecks(checks), null);
+  assert.equal(grade(checks, sketchFiles(files), files).score, 100);
+  const bad = [{ name: 'Main.java', content: files[0].content + ' class X { void a() throws Exception { while (true) Thread.sleep(1); } }' }];
+  assert.deepEqual(grade(checks, sketchFiles(files), bad).results.filter((r) => fixed.some((f) => f.label === r.label)).map((r) => r.earned), [0, 0, 5]);
+  assert.equal(fixedRules(bad).length, 1);
 });

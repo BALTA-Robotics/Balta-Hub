@@ -1,4 +1,4 @@
-import { suggestChecks, share } from './suggest.js';
+import { suggestChecks, share, fixedRules } from './suggest.js';
 
 const app = document.getElementById('app');
 const TYPE = { robot: 'Robot kodu', java: 'Kod (IntelliJ)' };
@@ -333,18 +333,20 @@ const views = {
     // Yönerge cevap dosyasından çıkar; mentorun ek maddeleri kendi puanını alır, kalan puan yönergeye paylaşılır.
     const picker = filePicker(limits.homeworkBytes, () => { suggest().catch(() => {}); });
     const base = h('div', {}, h('p', {}, 'Cevap dosyanı ekleyince yönerge burada çıkar.'));
+    const fixed = h('div', {}, h('p', {}, 'Cevap dosyanı ekleyince kurallar burada çıkar.'));
     const extra = h('div', {}), total = h('p', { class: 'total num' });
     const sum = () => {
-      const own = [...extra.querySelectorAll('[name=points]')].reduce((t, i) => t + Number(i.value), 0);
+      const given = (list) => [...list.querySelectorAll('[name=points]')].reduce((t, i) => t + Number(i.value), 0);
+      const kept = given(fixed), own = kept + given(extra);
       const lines = [...base.querySelectorAll('.rule')];
       const points = share(lines.map((l) => Number(l.dataset.weight)), 100 - own);
       lines.forEach((l, i) => { l.querySelector('[name=points]').value = points?.[i] ?? 0; });
       const n = own + (points ?? []).reduce((t, x) => t + x, 0);
-      total.textContent = points ? `Toplam ${n} / 100` : `Ek maddeler en fazla ${100 - lines.length} puan olabilir`;
+      total.textContent = points ? `Toplam ${n} / 100` : `Ek maddeler en fazla ${100 - lines.length - kept} puan olabilir`;
       total.classList.toggle('ok', !!points && n === 100);
     };
     const rule = (list, { kind = 'contains', label = '', value = '', points }, hint = 'ör. for (') => {
-      const auto = list === base;
+      const auto = list === base, locked = list !== extra;
       const input = h('input', { name: 'value', placeholder: hint, 'aria-label': 'Aranacak metin' });
       const select = h('select', { name: 'kind', 'aria-label': 'Kural', onchange: () => { input.disabled = select.value === 'similarity'; } },
         Object.entries(KIND).map(([v, t]) => h('option', { value: v, selected: v === kind }, t)));
@@ -352,15 +354,17 @@ const views = {
       input.value = value;
       const line = h('div', { class: 'rule', 'data-weight': auto && points },
         h('input', { name: 'label', placeholder: 'Öğrencinin göreceği açıklama', required: true, maxlength: 120, 'aria-label': 'Açıklama' }), select, input,
-        h('input', { name: 'points', type: 'number', min: 1, max: 100, value: points, required: true, 'aria-label': 'Puan', readonly: auto, title: auto && 'Kendiliğinden hesaplanır', oninput: sum }),
+        h('input', { name: 'points', type: 'number', min: 1, max: 100, value: points, required: true, 'aria-label': 'Puan', readonly: locked, title: auto && 'Kendiliğinden hesaplanır', oninput: sum }),
         h('button', { type: 'button', class: 'btn', onclick: () => { line.remove(); sum(); } }, 'Sil'));
       line.querySelector('[name=label]').value = label;
       list.append(line); sum();
     };
     const suggest = async () => {
-      const list = suggestChecks(await picker.read());
+      const files = await picker.read();
+      fixed.replaceChildren();
+      fixedRules(files).forEach((c) => rule(fixed, c));
       base.replaceChildren();
-      list.forEach((c) => rule(base, c));
+      suggestChecks(files).forEach((c) => rule(base, c));
     };
     sum();
     return [h('h1', {}, 'Yeni ödev'), form(async (f) => {
@@ -368,7 +372,7 @@ const views = {
       const { id } = await api('/assignments', { method: 'POST', body: {
         title: f.elements.title.value, description: f.elements.description.value, type: f.elements.type.value, maxAttempts: Number(f.elements.maxAttempts.value),
         due: f.elements.due.value ? new Date(`${f.elements.due.value}T23:59:59`).getTime() : null,
-        checks: [...base.querySelectorAll('.rule'), ...extra.children].map((r) => ({ label: val(r, 'label'), kind: val(r, 'kind'), value: val(r, 'value'), points: Number(val(r, 'points')) })),
+        checks: [...base.querySelectorAll('.rule'), ...fixed.querySelectorAll('.rule'), ...extra.children].map((r) => ({ label: val(r, 'label'), kind: val(r, 'kind'), value: val(r, 'value'), points: Number(val(r, 'points')) })),
         files: await picker.read(),
       } });
       toast('Ödev yayınlandı'); location.hash = `#/odev/${id}`;
@@ -379,6 +383,7 @@ const views = {
     section('Cevap', h('p', {}, 'Öğrenciler göremez.'), picker),
     section('Yönerge', h('p', {}, 'Cevabından kendiliğinden çıkar ve her teslim buna göre 100 üzerinden notlanır. Kod çalıştırılmaz.'), base,
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: act(suggest) }, 'Yönergeyi yeniden çıkar'))),
+    section('Sabit yönerge', h('p', {}, 'Her ödevde geçerli takım kuralları, her biri 5 puan. Cevabın bir kuralı çiğniyorsa o kural konmaz.'), fixed),
     section('Ek maddeler', h('p', {}, 'İstediğin maddeyi ekle. Verdiğin puan ayrılır, yönerge kalan puana göre küçülür.'), extra,
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => rule(extra, { points: 10 }) }, 'Madde ekle'), total)),
     submit('Ödevi yayınla'))];
