@@ -1,5 +1,6 @@
 import { APP_VERSION, LIMITS } from './limits.js';
 import { grade, sketchFiles, validateChecks } from './grade.js';
+import { relay } from './relay.js';
 
 const TYPES = ['robot', 'java'];
 const SESSION_DAYS = 14;
@@ -412,6 +413,8 @@ async function readBody(request, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const relayed = await relay(request, env, url);
+    if (relayed) return relayed;
     const db = meter(env.DB);
     const ctx = { env, url, db, user: null, cookie: null };
     let status = 200, data, counted = false;

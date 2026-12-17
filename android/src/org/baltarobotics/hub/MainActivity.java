@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
         try {
             headers.put("Content-Security-Policy", new String(read("csp.txt"), StandardCharsets.UTF_8).trim());
             byte[] data = name.equals("platform.js")
-                ? "window.BALTA={platform:'android',version:8}".getBytes(StandardCharsets.UTF_8) : read(name);
+                ? "window.BALTA={platform:'android',version:9}".getBytes(StandardCharsets.UTF_8) : read(name);
             return new WebResourceResponse(type(name), "utf-8", 200, "OK", headers, new ByteArrayInputStream(data));
         } catch (IOException e) {
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", headers, new ByteArrayInputStream(new byte[0]));

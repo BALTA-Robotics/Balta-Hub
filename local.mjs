@@ -38,6 +38,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     DB: localD1(process.env.DB_FILE || 'local.db'),
     TEAM_CODE: process.env.TEAM_CODE || 'takim-deneme',
     ADMIN_CODE: process.env.ADMIN_CODE || 'admin-deneme',
+    ALLOW_LOCAL_SERVER: '1',
   };
   const port = Number(process.env.PORT || 8787);
   createServer(async (req, res) => {
@@ -55,7 +56,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
     if (!/^[\w.-]+$/.test(name) || name.startsWith('_')) return res.writeHead(404).end();
     if (name === 'platform.js') {
-      return res.writeHead(200, { ...headers, 'content-type': types.js }).end(`window.BALTA={platform:'${process.env.PLATFORM || 'windows'}',version:8}`);
+      return res.writeHead(200, { ...headers, 'content-type': types.js }).end(`window.BALTA={platform:'${process.env.PLATFORM || 'windows'}',version:9}`);
     }
     try {
       const data = await readFile(new URL(`./app/${name}`, import.meta.url));

@@ -460,6 +460,7 @@ const views = {
         h('tbody', {}, students.map((x) => h('tr', {}, h('th', { scope: 'row' }, h('a', { href: `#/ogrenci/${x.id}` }, x.name)), h('td', {}, pill(x.average)),
           assignments.map((a) => h('td', {}, x.scores[a.id] == null ? pill(null) : h('a', { href: `#/odev/${a.id}/${x.id}` }, pill(x.scores[a.id], x.late.includes(a.id) && ' geç')))))))))
         : h('p', {}, 'Henüz öğrenci yok. Takım koduyla kayıt olanlar burada görünür.'),
+      section('Sunucu', h('p', {}, 'Takımı boşta duran bir Linux bilgisayarına geçirebilirsin.'), h('a', { class: 'btn', href: '#/sunucu' }, 'Sunucu ayarı')),
       section('Kullanım', h('p', {}, 'Sınır dolarsa uygulama durur, ücret çıkmaz. Günlük sayaçlar gece 03:00’te sıfırlanır.'),
         h('table', { class: 'marks' }, h('tbody', {}, usage.map((u) => h('tr', {}, h('td', {}, u.label), h('td', { class: 'num' }, u.mb ? `${(u.used / 1048576).toFixed(1)} / ${u.limit / 1048576} MB` : `${u.used.toLocaleString('tr-TR')} / ${u.limit.toLocaleString('tr-TR')}`)))))),
     ];
@@ -509,6 +510,41 @@ const views = {
       return row(`#/odev/${x.id}`, `Yeni ödev: ${x.title}`, [fresh, h('span', {}, when(x.at))]);
     };
     return [h('h1', {}, 'Yenilikler'), h('p', {}, 'Son 14 günde olanlar.'), items.length ? rows(items.map(line)) : h('p', {}, 'Henüz bir şey olmadı.')];
+  },
+
+  // Takımın kendi Linux sunucusuna geçiş. Giriş istemez, admin koduyla çalışır: sunucu kapalıyken de açılabilmeli.
+  async sunucu() {
+    const s = await api('/server/status');
+    const admin = () => field('Admin kodu', 'adminCode', { type: 'password', required: true, autocomplete: 'off' });
+    const send = async (path, body, message) => { await api(`/server/${path}`, { method: 'POST', body }); toast(message); await render(); };
+    const stop = (label, question, force) => section(label, form(async (f) => {
+      if (!confirm(question)) return;
+      await send('stop', { adminCode: f.elements.adminCode.value.trim(), force }, 'İstek alındı');
+    }, admin(), submit(label)));
+    const seen = s.seen ? `Sunucu en son ${when(s.seen)} tarihinde görüldü.` : '';
+    const refresh = h('button', { type: 'button', class: 'btn', onclick: () => render() }, 'Durumu yenile');
+    return [
+      h('h1', {}, 'Sunucu'),
+      s.problem && h('div', { class: 'error' }, s.problem),
+      s.mode === 'cloud' && [
+        h('p', { class: 'lines' }, 'Takım şu an Cloudflare’de. Boşta bir Linux bilgisayarın varsa GitHub’daki anlatıma göre sunucuyu kur; ekranda yazan eşleştirme kodunu buraya gir. Veriler oraya kopyalanır, Cloudflare’deki hali silinmez.'),
+        section('Kendi sunucuna geç', form(async (f) => {
+          if (!confirm('Bütün takım bu sunucuya geçsin mi? Sunucu kapalıyken kimse giriş yapamaz.')) return;
+          await send('start', { code: f.elements.code.value.trim(), adminCode: f.elements.adminCode.value.trim() }, 'Taşıma başladı');
+        }, field('Eşleştirme kodu', 'code', { required: true, maxlength: 6, autocomplete: 'off', hint: 'Sunucu bilgisayarında kurulum bitince yazar.' }), admin(), submit('Takımı bu sunucuya geçir'))),
+      ],
+      (s.mode === 'moving' || s.mode === 'returning') && [
+        h('p', {}, `Veriler ${s.mode === 'moving' ? 'sunucuna' : 'Cloudflare’e'} kopyalanıyor. Bu sırada kimse yükleme yapamaz. Bir iki dakika sonra yenile.`), refresh,
+        s.mode === 'moving' && stop('Taşımayı iptal et', 'Taşıma iptal edilsin mi? Takım Cloudflare’de kalır.', false),
+        s.mode === 'returning' && stop('Beklemeden Cloudflare’e dön', 'Sunucuda taşımadan sonra yapılan her şey kaybolur. Emin misin?', true),
+      ],
+      s.mode === 'server' && [
+        h('p', {}, `Takım kendi sunucunda. ${seen}`), refresh,
+        stop('Cloudflare’e dön', 'Veriler Cloudflare’e geri kopyalansın mı? Sunucu açık olmalı.', false),
+        stop('Sunucu bozuldu, eski veriyle dön', 'Sunucuya geçtikten sonra yapılan BÜTÜN teslimler ve projeler kaybolur. Emin misin?', true),
+      ],
+      !me && h('a', { class: 'btn', href: '#/odevler' }, 'Geri dön'),
+    ];
   },
 
   async hesap() {
@@ -591,7 +627,8 @@ function gate() {
     field('Şifre', 'password', { type: 'password', required: true, minlength: register ? 8 : 1, autocomplete: register ? 'new-password' : 'current-password', hint: register && 'En az 8 karakter.' }),
     register && field('Takım kodu', 'code', { required: true, autocomplete: 'off', hint: 'Mentorundan al.' }),
     submit(register ? 'Kayıt ol' : 'Giriş yap')),
-    h('button', { type: 'button', class: 'link', onclick: () => { register = !register; draw(); } }, register ? 'Hesabım var, giriş yap' : 'Hesabım yok, kayıt ol'));
+    h('button', { type: 'button', class: 'link', onclick: () => { register = !register; draw(); } }, register ? 'Hesabım var, giriş yap' : 'Hesabım yok, kayıt ol'),
+    h('a', { class: 'link', href: '#/sunucu' }, 'Sunucu ayarı'));
   draw();
   app.replaceChildren(h('div', { class: 'gate' }, h('div', { class: 'logo' }, h('img', { src: 'mark.svg', alt: '' }), h('img', { src: 'wordmark.png', alt: 'Balta Robotics' })), side));
 }
@@ -612,13 +649,13 @@ let latest = 0;
 async function render() {
   const ticket = ++latest;
   const [, page = 'odevler', id, sub] = location.hash.split('/');
-  if (!me) return gate();
+  if (!me && page !== 'sunucu') return gate();
   const view = Object.hasOwn(views, page) ? views[page] : views.odevler;
   let nodes, error;
   try { nodes = await view(id, sub); } catch (err) { error = err; }
-  if (ticket !== latest || !me) return;
+  if (ticket !== latest || (!me && page !== 'sunucu')) return;
   const main = h('main', {}, nodes ?? []);
-  app.replaceChildren(shell(page), main);
+  app.replaceChildren(...[me && shell(page), main].filter(Boolean));
   if (error) showError(error, main);
 }
 
@@ -635,8 +672,10 @@ async function start() {
     await render();
     check();
   } catch (err) {
-    if (!document.querySelector('.gate')) gate();
-    showError(err, document.querySelector('.enter'));
+    if (location.hash !== '#/sunucu') {
+      if (!document.querySelector('.gate')) gate();
+      showError(err, document.querySelector('.enter'));
+    } else render();
     setTimeout(() => { if (!me) start(); }, 60_000);
   }
 }

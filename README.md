@@ -12,6 +12,28 @@ Ekibin ödev ve proje uygulaması. Windows ve Android için ayrı uygulaması va
 | `src/` | Cloudflare'deki sunucu kodu |
 | `public/` | İndirme sayfası |
 
+## Kendi Linux sunucunda çalıştırmak (isteğe bağlı)
+
+Takım varsayılan olarak Cloudflare'dedir. Her zaman açık duran, 64 bit, systemd'li bir Linux bilgisayarın (Ubuntu, Debian, Mint, Fedora) varsa veriler ve notlama oraya alınabilir. Uygulamalarda hiçbir şey değişmez: Cloudflare istekleri ücretsiz bir tünelle sunucuna iletir, modem ayarı gerekmez.
+
+1. Sunucu bilgisayarında:
+   ```bash
+   sudo apt-get install -y git
+   git clone -b yonerge-puanlama https://github.com/burak1024/Balta-Hub.git
+   sudo bash Balta-Hub/server/kur.sh
+   ```
+2. Kurulum iki kod sorar (takım ve admin) ve sonunda bir **eşleştirme kodu** yazar.
+3. Uygulamada **Öğrenciler > Sunucu ayarı**: eşleştirme kodunu ve Cloudflare'deki admin kodunu gir. Veriler kopyalanır ve takım sunucuya geçer.
+4. Güncellemek için: `cd Balta-Hub && git pull && sudo bash server/kur.sh`
+
+Bilmen gerekenler:
+
+- Sunucu kapalıyken ya da internetsizken **kimse giriş yapamaz**. Bilgisayarın uykuya geçmesini kapat.
+- Ücretsiz tünelin (Cloudflare quick tunnel) kesintisizlik garantisi yoktur.
+- Depolama sınırı 20 GB olur. İstekler yine Cloudflare'den geçtiği için günde 100.000 istek sınırı kalır.
+- Yedek: `/var/lib/balta-hub/yedek` içinde son 7 gün. Aynı diskte durur, ara sıra USB'ye kopyala.
+- Geri dönmek için aynı **Sunucu ayarı** sayfası kullanılır. Sunucu bozulduysa eski veriyle dönülür ve sonradan yapılanlar kaybolur.
+
 ## Yeni sürüm çıkarmak
 
 1. `src/limits.js` içindeki `APP_VERSION`, `windows/BaltaHub.cs` içindeki `Version` ve `AssemblyVersion`, `MainActivity.java` içindeki `version:`, `AndroidManifest.xml` içindeki `versionCode` sayılarını aynı yeni sayıya çıkar.
