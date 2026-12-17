@@ -2,7 +2,7 @@ import { suggestChecks, share, fixedRules } from './suggest.js';
 
 const app = document.getElementById('app');
 const TYPE = { robot: 'Robot kodu', java: 'Kod (IntelliJ)' };
-const KIND = { contains: 'Kodda şu geçsin', notContains: 'Kodda şu geçmesin', file: 'Şu dosya olsun', similarity: 'Cevabıma benzerlik' };
+const KIND = { contains: 'Kodda şu geçsin', notContains: 'Kodda şu geçmesin', file: 'Şu dosya olsun', similarity: 'Cevabıma benzerlik', syntax: 'Yazım hatası olmasın' };
 const CODE_FILE = /\.(java|json|gradle|xml|properties|txt|md|kt|py|c|cpp|h|yml|yaml|toml)$/i;
 const SKIP_DIR = /(^|\/)(build|bin|out|\.[^/]+|node_modules)\//;
 const desktop = window.BALTA?.platform !== 'android';
@@ -322,7 +322,7 @@ const views = {
         section('Teslim edenler', a.class.length ? rows(a.class.map((x) => row(`#/odev/${id}/${x.id}`, x.name, [isLate({ due: a.due, first: x.first }) && h('span', { class: 'overdue' }, 'Geç'), h('span', {}, `${x.attempts} deneme`)], x.best))) : h('p', {}, 'Henüz teslim eden yok.')),
         section('Cevap anahtarı', h('p', {}, 'Yalnızca adminler görür.'),
           h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Madde', 'Kural', 'Puan'].map((t) => h('th', {}, t)))),
-            h('tbody', {}, a.checks.map((c) => h('tr', {}, h('td', {}, c.label), h('td', {}, KIND[c.kind], c.value && h('code', {}, `: ${c.value}`)), h('td', { class: 'num' }, c.points)))))), codeViewer(a.answer),
+            h('tbody', {}, a.checks.map((c) => h('tr', {}, h('td', {}, c.label), h('td', {}, KIND[c.kind], c.value && c.kind !== 'syntax' && h('code', {}, `: ${c.value}`)), h('td', { class: 'num' }, c.points)))))), codeViewer(a.answer),
           remove('Ödevi sil', 'Ödev ve tüm teslimleri kalıcı olarak silinsin mi?', `/assignments/${id}`, '#/odevler', 'Ödev silindi')),
       ],
     ];
@@ -349,8 +349,11 @@ const views = {
       const auto = list === base, locked = list !== extra;
       const input = h('input', { name: 'value', placeholder: hint, 'aria-label': 'Aranacak metin' });
       const select = h('select', { name: 'kind', 'aria-label': 'Kural', onchange: () => { input.disabled = select.value === 'similarity'; } },
-        Object.entries(KIND).map(([v, t]) => h('option', { value: v, selected: v === kind }, t)));
-      input.disabled = kind === 'similarity';
+        Object.entries(KIND).filter(([v]) => v !== 'syntax' || kind === v).map(([v, t]) => h('option', { value: v, selected: v === kind }, t)));
+      input.disabled = kind === 'similarity' || kind === 'syntax';
+      // Yazım kontrolünün türü gizli değerde durur; elle madde eklerken seçenek olarak çıkmaz.
+      if (kind === 'syntax') input.style.visibility = 'hidden';
+      select.disabled = kind === 'syntax';
       input.value = value;
       const line = h('div', { class: 'rule', 'data-weight': auto && points },
         h('input', { name: 'label', placeholder: 'Öğrencinin göreceği açıklama', required: true, maxlength: 120, 'aria-label': 'Açıklama' }), select, input,
@@ -383,7 +386,7 @@ const views = {
     section('Cevap', h('p', {}, 'Öğrenciler göremez.'), picker),
     section('Yönerge', h('p', {}, 'Cevabından kendiliğinden çıkar ve her teslim buna göre 100 üzerinden notlanır. Kod çalıştırılmaz.'), base,
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: act(suggest) }, 'Yönergeyi yeniden çıkar'))),
-    section('Sabit yönerge', h('p', {}, 'Her ödevde geçerli takım kuralları, her biri 5 puan. Cevabın bir kuralı çiğniyorsa o kural konmaz.'), fixed),
+    section('Sabit yönerge', h('p', {}, 'Her Java ödevinde yazım hataları denetlenir, her biri 10 puan. Derleyici değildir: yanlış yazılan isimleri yakalamaz.'), fixed),
     section('Ek maddeler', h('p', {}, 'İstediğin maddeyi ekle. Verdiğin puan ayrılır, yönerge kalan puana göre küçülür.'), extra,
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => rule(extra, { points: 10 }) }, 'Madde ekle'), total)),
     submit('Ödevi yayınla'))];

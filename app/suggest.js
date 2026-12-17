@@ -1,3 +1,5 @@
+import { syntaxErrors } from './syntax.js';
+
 // Mentorun cevap dosyalarına bakıp puan listesi önerir. Yalnızca cevapta bulunan şeyler istenir,
 // böylece cevap her zaman 100 alır. Sıra önemlidir: önce gelen, listeye önce girer.
 const RULES = [
@@ -53,13 +55,14 @@ export function share(weights, total) {
   return out.map((x) => x + 1);
 }
 
-// Takımın her ödevde geçerli sabit yönergesi. Cevabın kendisi bir kuralı çiğniyorsa o kural o ödeve konmaz.
+// Her ödevde geçerli sabit yönerge: yazım hataları. Java cevabı yoksa ya da cevabın kendisi takılıyorsa kural konmaz.
 const FIXED = [
-  [/\bThread\s*\.\s*sleep\b/, 'Thread.sleep kullanma (robot döngüsünü durdurur)', 'Thread.sleep'],
-  [/\bwhile\s*\(\s*true\s*\)/, 'while (true) ile sonsuz döngü kurma', 'while (true)'],
-  [/\bSystem\s*\.\s*exit\b/, 'System.exit ile programı kapatma', 'System.exit'],
+  ['semicolon', 'Noktalı virgül (;) unutulmamış'],
+  ['braces', 'Parantezler doğru kapatılmış'],
+  ['quotes', 'Tırnak ve yorumlar kapatılmış'],
 ];
 export function fixedRules(files) {
-  const code = files.map((f) => f.content.replace(COMMENTS_AND_STRINGS, ' ')).join('\n');
-  return FIXED.filter(([pattern]) => !pattern.test(code)).map(([, label, value]) => ({ kind: 'notContains', label, value, points: 5 }));
+  if (!files.some((f) => /\.java$/i.test(f.name))) return [];
+  const errors = syntaxErrors(files);
+  return FIXED.filter(([value]) => !errors[value].length).map(([value, label]) => ({ kind: 'syntax', label, value, points: 10 }));
 }

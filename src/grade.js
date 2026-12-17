@@ -1,6 +1,8 @@
 // Kodu çalıştırmadan notlama: yorumlar atılır, kod parçalara (token) ayrılır.
 // Her parça bir sayıya (hash) çevrilir; Cloudflare'in istek başına 10 ms işlemci
 // sınırına sığmak için metin yerine sayılar karşılaştırılır.
+import { syntaxErrors } from '../app/syntax.js';
+
 const SKETCH = 1024;
 const isWord = (c) => (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c === 95 || c === 36 || c > 127;
 const isDigit = (c) => c >= 48 && c <= 57;
@@ -86,7 +88,8 @@ export function similarity(a, b) {
   return common / seen;
 }
 
-export const KINDS = ['contains', 'notContains', 'file', 'similarity'];
+export const KINDS = ['contains', 'notContains', 'file', 'similarity', 'syntax'];
+const SYNTAX = ['semicolon', 'braces', 'quotes'];
 
 export function validateChecks(checks) {
   if (!Array.isArray(checks) || !checks.length || checks.length > 30) return 'En az 1, en fazla 30 kontrol maddesi olmalı.';
@@ -95,7 +98,9 @@ export function validateChecks(checks) {
     if (!c || !KINDS.includes(c.kind)) return 'Bilinmeyen madde türü.';
     if (typeof c.label !== 'string' || !c.label.trim() || c.label.length > 120) return 'Her maddenin kısa bir açıklaması olmalı.';
     if (!Number.isInteger(c.points) || c.points < 1 || c.points > 100) return 'Puanlar 1 ile 100 arasında tam sayı olmalı.';
-    if (c.kind !== 'similarity') {
+    if (c.kind === 'syntax') {
+      if (!SYNTAX.includes(c.value)) return 'Bilinmeyen yazım kontrolü.';
+    } else if (c.kind !== 'similarity') {
       if (typeof c.value !== 'string' || !c.value.trim() || c.value.length > 300) return `"${c.label}" maddesinde aranacak metin boş.`;
       if (c.kind !== 'file' && !tokenize(c.value).length) return `"${c.label}" maddesinde aranacak kod yok (yorumlar sayılmaz).`;
     }
@@ -108,9 +113,16 @@ export function validateChecks(checks) {
 export function grade(checks, answerSketch, files) {
   const tokens = files.map((f) => tokenize(f.content));
   const empty = tokens.every((t) => !t.length);
+  const hasJava = files.some((f, i) => /\.java$/i.test(f.name) && tokens[i].length);
+  let errors;
   const results = checks.map((c) => {
-    let ratio = 0;
-    if (c.kind === 'file') {
+    let ratio = 0, label = c.label;
+    if (c.kind === 'syntax') {
+      const found = (errors ??= syntaxErrors(files))[c.value];
+      ratio = hasJava && !found.length ? 1 : 0;
+      // Öğrenci nereye bakacağını bilsin.
+      if (found.length) label += `: ${found.slice(0, 3).map((e) => `${e.file} ${e.line}. satır`).join(', ')}`;
+    } else if (c.kind === 'file') {
       const want = c.value.trim().toLowerCase();
       ratio = files.some((f) => ('/' + f.name.toLowerCase()).endsWith('/' + want)) ? 1 : 0;
     } else if (c.kind === 'similarity') {
@@ -121,7 +133,7 @@ export function grade(checks, answerSketch, files) {
       const found = tokens.some((t) => containsSequence(t, needle));
       ratio = (c.kind === 'contains' ? found : !found && !empty) ? 1 : 0;
     }
-    return { label: c.label, points: c.points, earned: Math.round(c.points * ratio) };
+    return { label, points: c.points, earned: Math.round(c.points * ratio) };
   });
   return { score: results.reduce((n, r) => n + r.earned, 0), results };
 }

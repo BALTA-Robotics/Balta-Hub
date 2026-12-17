@@ -17,11 +17,11 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("Balta Hub")]
 [assembly: AssemblyProduct("Balta Hub")]
 [assembly: AssemblyCompany("Balta Robotics 10213")]
-[assembly: AssemblyVersion("5.0.0.0")]
+[assembly: AssemblyVersion("6.0.0.0")]
 
 static class Program
 {
-    public const int Version = 5;
+    public const int Version = 6;
     public static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BaltaHub");
 
     public static byte[] Resource(string name)

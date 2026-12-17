@@ -40,14 +40,17 @@ test('ek madde eklenince liste yine 100 eder ve cevap 100 alır', () => {
   assert.equal(grade(checks, sketchFiles(files), files).score, 100);
 });
 
-test('sabit yönerge: çiğneyen kod puan kaybeder, cevapta geçen kural konmaz', () => {
+test('sabit yönerge: yazım hatası puan kaybettirir ve satırı söyler', () => {
   const files = samples.döngü, fixed = fixedRules(files), base = suggestChecks(files);
   assert.equal(fixed.length, 3);
-  const points = share(base.map((c) => c.points), 85);
+  const points = share(base.map((c) => c.points), 70);
   const checks = [...base.map((c, i) => ({ ...c, points: points[i] })), ...fixed];
   assert.equal(validateChecks(checks), null);
   assert.equal(grade(checks, sketchFiles(files), files).score, 100);
-  const bad = [{ name: 'Main.java', content: files[0].content + ' class X { void a() throws Exception { while (true) Thread.sleep(1); } }' }];
-  assert.deepEqual(grade(checks, sketchFiles(files), bad).results.filter((r) => fixed.some((f) => f.label === r.label)).map((r) => r.earned), [0, 0, 5]);
-  assert.equal(fixedRules(bad).length, 1);
+  const bad = [{ name: 'Main.java', content: 'class Main {\n  void a() {\n    int x = 1\n  }\n}' }];
+  const results = grade(checks, sketchFiles(files), bad).results.slice(-3);
+  assert.deepEqual(results.map((r) => r.earned), [0, 10, 10]);
+  assert.match(results[0].label, /Main\.java 3\. satır/);
+  assert.equal(fixedRules(bad).length, 2);
+  assert.deepEqual(fixedRules([{ name: 'a.json', content: '{}' }]), []);
 });
