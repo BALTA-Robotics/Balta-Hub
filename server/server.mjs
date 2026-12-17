@@ -99,6 +99,9 @@ export async function startServer({ teamCode, adminCode, key, cloud, data, port 
     busy = true;
     try {
       backup();
+      // Cloudflare'e adres bildirmeden önce adres gerçekten çalışıyor mu bakılır: çalışmayan adrese geçiş takımı kilitlerdi.
+      const probe = await fetch(`${address}/api/me`, { headers: { 'x-balta-proxy': proxy }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
+      if (!probe?.ok) { if (state !== 'ulasilamiyor') log('Tünel adresi henüz internetten görünmüyor, eşleştirme beklemede. Yenisi denenecek.'); state = 'ulasilamiyor'; busy = false; return; }
       const next = (await call('hello', { url: address })).state;
       if (next !== state) log(next === 'pending' ? `Eşleştirme bekleniyor. Uygulamadaki Sunucu sayfasına bu kodu yaz: ${proxy.slice(0, 6)}` : `Durum: ${next}`);
       state = next;
