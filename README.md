@@ -19,7 +19,7 @@ Takım varsayılan olarak Cloudflare'dedir. Her zaman açık duran, 64 bit, syst
 1. Sunucu bilgisayarında:
    ```bash
    sudo apt-get install -y git
-   git clone -b yonerge-puanlama https://github.com/BALTA-Robotics/Balta-Hub.git
+   git clone https://github.com/BALTA-Robotics/Balta-Hub.git
    sudo bash Balta-Hub/server/kur.sh
    ```
 2. Kurulum iki kod sorar (takım ve admin) ve sonunda bir **eşleştirme kodu** yazar.

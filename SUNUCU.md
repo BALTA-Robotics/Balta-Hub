@@ -19,7 +19,7 @@ Linux bilgisayarda bir terminal aç ve sırayla çalıştır:
 
 ```bash
 sudo apt-get install -y git
-git clone -b yonerge-puanlama https://github.com/BALTA-Robotics/Balta-Hub.git
+git clone https://github.com/BALTA-Robotics/Balta-Hub.git
 sudo bash Balta-Hub/server/kur.sh
 ```
 
